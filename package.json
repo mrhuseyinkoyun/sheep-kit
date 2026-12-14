@@ -1,0 +1,12 @@
+{
+  "name": "sheep-kit",
+  "private": true,
+  "description": "All @sheep-kit packages",
+  "license": "MIT",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "test": "npm test --workspaces"
+  }
+}

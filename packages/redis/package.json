@@ -1,0 +1,25 @@
+{
+  "name": "@sheep-kit/redis",
+  "version": "0.1.0",
+  "description": "Redis helper classes for Node.js",
+  "license": "MIT",
+  "keywords": ["redis", "cache", "sheep-kit"],
+  "author": "huseyinkoyun",
+  "type": "commonjs",
+  "main": "./src/index.js",
+  "exports": "./src/index.js",
+  "files": ["src"],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test",
+    "prepublishOnly": "npm test"
+  },
+  "dependencies": {
+    "redis": "^6.4.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}
