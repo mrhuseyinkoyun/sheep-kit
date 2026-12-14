@@ -1,9 +1,9 @@
 {
   "name": "@sheep-kit/redis",
-  "version": "0.2.0",
+  "version": "1.0.0",
   "description": "Redis helper classes for Node.js",
   "license": "MIT",
-  "keywords": ["redis", "cache", "sheep-kit"],
+  "keywords": ["redis", "cache", "json", "pubsub", "fifo", "queue", "notification", "sheep-kit"],
   "author": "huseyinkoyun",
   "repository": {
     "type": "git",
