@@ -5,6 +5,15 @@
   "license": "MIT",
   "keywords": ["redis", "cache", "sheep-kit"],
   "author": "huseyinkoyun",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mrhuseyinkoyun/sheep-kit.git",
+    "directory": "packages/redis"
+  },
+  "homepage": "https://github.com/mrhuseyinkoyun/sheep-kit/tree/main/packages/redis#readme",
+  "bugs": {
+    "url": "https://github.com/mrhuseyinkoyun/sheep-kit/issues"
+  },
   "type": "commonjs",
   "main": "./src/index.js",
   "exports": "./src/index.js",
