@@ -1,9 +1,9 @@
 const { RedisBase } = require('./redis-base');
 
 /**
- * Reads and writes strings, numbers and booleans as plain text, without JSON.
- * Values are always read back as strings, e.g. 42 becomes "42". The first read or
- * write connects to Redis; call close() when finished, or the open connection
+ * Reads, writes and deletes strings, numbers and booleans as plain text, without
+ * JSON. Values are always read back as strings, e.g. 42 becomes "42". The first
+ * command connects to Redis; call close() when finished, or the open connection
  * keeps Node.js running.
  */
 class RedisSimpleObjects extends RedisBase {
@@ -54,6 +54,30 @@ class RedisSimpleObjects extends RedisBase {
   async ReadSimpleObjects(keys) {
     const results = await this._readAll(keys);
     return results.map(({ key, text, ttl }) => ({ key, value: text, ttl }));
+  }
+
+  /**
+   * Deletes a value. A key that does not exist is not an error. Throws a
+   * TypeError if the key is undefined or null.
+   *
+   * @param {string} key Deleted from Redis with key_prefix in front
+   * @returns {Promise<boolean>} true if the key was deleted, false if it did not exist
+   */
+  async DeleteSimpleObject(key) {
+    const [{ deleted }] = await this.DeleteSimpleObjects([key]);
+    return deleted;
+  }
+
+  /**
+   * Deletes several values in one transaction. Returns one result per key, in the
+   * same order; `deleted` is false if the key did not exist. If any key is undefined
+   * or null, nothing is deleted.
+   *
+   * @param {string[]} keys
+   * @returns {Promise<{ key: string, deleted: boolean }[]>}
+   */
+  async DeleteSimpleObjects(keys) {
+    return this._deleteAll(keys);
   }
 
   /** Checks the values and returns the arguments for the Redis SET command. */

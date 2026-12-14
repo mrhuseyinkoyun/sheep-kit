@@ -96,6 +96,23 @@ class RedisBase {
       };
     });
   }
+
+  /** Deletes the keys in one transaction. Returns { key, deleted } per key, in order. */
+  async _deleteAll(keys) {
+    // A string would otherwise be read as a list of one-letter keys
+    if (!Array.isArray(keys)) throw new TypeError('keys must be an array');
+    // Check every key first; undefined would otherwise delete the key "undefined"
+    for (const key of keys) {
+      if (key === undefined || key === null) throw new TypeError('key is required');
+    }
+    if (keys.length === 0) return [];
+    await this.connect();
+    const multi = this.client.multi();
+    // One command per key, so each reply tells whether that key existed
+    for (const key of keys) multi.del(this.key_prefix + key);
+    const replies = await multi.exec();
+    return keys.map((key, i) => ({ key, deleted: replies[i] === 1 }));
+  }
 }
 
 function normalizeKeyPrefix(keyPrefix) {

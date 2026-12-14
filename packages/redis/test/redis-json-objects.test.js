@@ -119,6 +119,29 @@ test('ReadJsonObject reads the prefixed key and returns object and ttl', async (
   assert.deepEqual(await read(null, -2), { object: undefined, ttl: undefined });
 });
 
+test('delete methods send prefixed keys and report which existed', async (t) => {
+  t.mock.method(console, 'log', () => {});
+  const store = new RedisJsonObjects({ key_prefix: 'shop' });
+  t.mock.method(store.client, 'connect', async () => {});
+  let keys;
+  const mockReplies = (...replies) => {
+    keys = [];
+    const multi = { del: (key) => (keys.push(key), multi), exec: async () => replies };
+    t.mock.method(store.client, 'multi', () => multi);
+  };
+  mockReplies(1);
+  assert.equal(await store.DeleteJsonObject('a'), true);
+  assert.deepEqual(keys, ['shop:a']);
+  mockReplies(0);
+  assert.equal(await store.DeleteJsonObject('missing'), false);
+  mockReplies(1, 0);
+  assert.deepEqual(await store.DeleteJsonObjects(['a', 'missing']), [
+    { key: 'a', deleted: true },
+    { key: 'missing', deleted: false },
+  ]);
+  assert.deepEqual(keys, ['shop:a', 'shop:missing']);
+});
+
 test('batch methods reject bad input and skip Redis when there is nothing to do', async (t) => {
   t.mock.method(console, 'log', () => {});
   const store = new RedisJsonObjects();
@@ -128,6 +151,11 @@ test('batch methods reject bad input and skip Redis when there is nothing to do'
   await assert.rejects(store.WriteJsonObjects([good, { key: 'bad' }]), /key "bad"/);
   await assert.rejects(store.WriteJsonObjects([good, { key: 'bad', object: {}, ttl: 0 }]), RangeError);
   await assert.rejects(store.ReadJsonObjects('user'), TypeError);
+  await assert.rejects(store.DeleteJsonObject(), TypeError);
+  await assert.rejects(store.DeleteJsonObjects(), TypeError);
+  await assert.rejects(store.DeleteJsonObjects('user'), TypeError);
+  await assert.rejects(store.DeleteJsonObjects(['good', null]), TypeError);
+  assert.deepEqual(await store.DeleteJsonObjects([]), []);
   await store.WriteJsonObjects([]);
   assert.deepEqual(await store.ReadJsonObjects([]), []);
   assert.equal(multi.mock.callCount(), 0);
@@ -227,5 +255,24 @@ describe('with a real Redis', { skip: !originalUrl && 'set REDIS_URL to run thes
     const [updated] = await store.ReadJsonObjects(['a']);
     assert.deepEqual(updated.object, { name: 'Timmy' });
     assert.ok(updated.ttl >= 1 && updated.ttl <= 60, `unexpected ttl ${updated.ttl}`);
+  });
+
+  test('DeleteJsonObject and DeleteJsonObjects delete keys and report missing ones', async () => {
+    await store.WriteJsonObjects([
+      { key: 'user', object: {} },
+      { key: 'a', object: {} },
+      { key: 'b', object: {} },
+    ]);
+    assert.equal(await store.DeleteJsonObject('user'), true);
+    assert.equal(await store.DeleteJsonObject('user'), false);
+
+    // An invalid key means nothing is deleted
+    await assert.rejects(store.DeleteJsonObjects(['a', undefined]), TypeError);
+    assert.deepEqual(await store.DeleteJsonObjects(['a', 'missing', 'b']), [
+      { key: 'a', deleted: true },
+      { key: 'missing', deleted: false },
+      { key: 'b', deleted: true },
+    ]);
+    assert.equal((await store.ReadJsonObject('a')).object, undefined);
   });
 });

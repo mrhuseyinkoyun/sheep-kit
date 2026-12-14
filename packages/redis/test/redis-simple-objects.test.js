@@ -26,6 +26,29 @@ test('WriteSimpleObject sends the prefixed key, plain text and ttl', async (t) =
   ]);
 });
 
+test('delete methods send prefixed keys and report which existed', async (t) => {
+  t.mock.method(console, 'log', () => {});
+  const store = new RedisSimpleObjects({ key_prefix: 'shop' });
+  t.mock.method(store.client, 'connect', async () => {});
+  let keys;
+  const mockReplies = (...replies) => {
+    keys = [];
+    const multi = { del: (key) => (keys.push(key), multi), exec: async () => replies };
+    t.mock.method(store.client, 'multi', () => multi);
+  };
+  mockReplies(1);
+  assert.equal(await store.DeleteSimpleObject('a'), true);
+  assert.deepEqual(keys, ['shop:a']);
+  mockReplies(0);
+  assert.equal(await store.DeleteSimpleObject('missing'), false);
+  mockReplies(1, 0);
+  assert.deepEqual(await store.DeleteSimpleObjects(['a', 'missing']), [
+    { key: 'a', deleted: true },
+    { key: 'missing', deleted: false },
+  ]);
+  assert.deepEqual(keys, ['shop:a', 'shop:missing']);
+});
+
 test('rejects bad values before contacting Redis', async (t) => {
   t.mock.method(console, 'log', () => {});
   const store = new RedisSimpleObjects();
@@ -36,6 +59,10 @@ test('rejects bad values before contacting Redis', async (t) => {
   await assert.rejects(store.WriteSimpleObject('key', 'a', 0), RangeError);
   await assert.rejects(store.WriteSimpleObjects([{ key: 'good', value: 1 }, { key: 'bad' }]), /key "bad"/);
   await assert.rejects(store.ReadSimpleObjects('name'), TypeError);
+  await assert.rejects(store.DeleteSimpleObject(), TypeError);
+  await assert.rejects(store.DeleteSimpleObjects('name'), TypeError);
+  await assert.rejects(store.DeleteSimpleObjects(['good', null]), TypeError);
+  assert.deepEqual(await store.DeleteSimpleObjects([]), []);
   await store.WriteSimpleObjects([]);
   assert.deepEqual(await store.ReadSimpleObjects([]), []);
   assert.equal(connect.mock.callCount(), 0);
@@ -73,5 +100,21 @@ describe('with a real Redis', { skip: !redisUrl && 'set REDIS_URL to run these' 
     assert.deepEqual(missing, { key: 'missing', value: undefined, ttl: undefined });
     assert.equal(count.value, '43');
     assert.ok(count.ttl >= 1 && count.ttl <= 60, `unexpected ttl ${count.ttl}`);
+  });
+
+  test('DeleteSimpleObject and DeleteSimpleObjects delete keys and report missing ones', async () => {
+    await store.WriteSimpleObjects([
+      { key: 'name', value: 'Dolly' },
+      { key: 'count', value: 42 },
+      { key: 'empty', value: '' },
+    ]);
+    assert.equal(await store.DeleteSimpleObject('name'), true);
+    assert.equal(await store.DeleteSimpleObject('name'), false);
+    assert.deepEqual(await store.DeleteSimpleObjects(['count', 'missing', 'empty']), [
+      { key: 'count', deleted: true },
+      { key: 'missing', deleted: false },
+      { key: 'empty', deleted: true },
+    ]);
+    assert.equal((await store.ReadSimpleObject('count')).value, undefined);
   });
 });

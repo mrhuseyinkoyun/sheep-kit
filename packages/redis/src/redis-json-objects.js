@@ -1,7 +1,7 @@
 const { RedisBase } = require('./redis-base');
 
 /**
- * Reads and writes objects as JSON. The first read or write connects to Redis;
+ * Reads, writes and deletes objects as JSON. The first command connects to Redis;
  * call close() when finished, or the open connection keeps Node.js running.
  */
 class RedisJsonObjects extends RedisBase {
@@ -56,6 +56,30 @@ class RedisJsonObjects extends RedisBase {
       object: text === undefined ? undefined : JSON.parse(text),
       ttl,
     }));
+  }
+
+  /**
+   * Deletes an object. A key that does not exist is not an error. Throws a
+   * TypeError if the key is undefined or null.
+   *
+   * @param {string} key Deleted from Redis with key_prefix in front
+   * @returns {Promise<boolean>} true if the key was deleted, false if it did not exist
+   */
+  async DeleteJsonObject(key) {
+    const [{ deleted }] = await this.DeleteJsonObjects([key]);
+    return deleted;
+  }
+
+  /**
+   * Deletes several objects in one transaction. Returns one result per key, in the
+   * same order; `deleted` is false if the key did not exist. If any key is undefined
+   * or null, nothing is deleted.
+   *
+   * @param {string[]} keys
+   * @returns {Promise<{ key: string, deleted: boolean }[]>}
+   */
+  async DeleteJsonObjects(keys) {
+    return this._deleteAll(keys);
   }
 
   /** Checks the values and returns the arguments for the Redis SET command. */

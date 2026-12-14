@@ -145,6 +145,34 @@ console.log(results);
 // ]
 ```
 
+### `DeleteJsonObject(key)`
+
+Deletes an object. Returns `true` if it was deleted, or `false` if the key does not exist.
+
+```js
+console.log(await store.DeleteJsonObject('user:3')); // true
+console.log(await store.DeleteJsonObject('user:3')); // false, already deleted
+```
+
+Throws a `TypeError` if `key` is `undefined` or `null`.
+
+### `DeleteJsonObjects(keys)`
+
+Deletes several objects in one transaction. Returns one result per key, in the same order,
+including keys that do not exist.
+
+```js
+const results = await store.DeleteJsonObjects(['user:4', 'missing']);
+console.log(results);
+// [
+//   { key: 'user:4', deleted: true },
+//   { key: 'missing', deleted: false }
+// ]
+```
+
+Throws a `TypeError` if `keys` is not an array or any key is `undefined` or `null`. In that
+case, nothing is deleted. An empty array returns an empty array.
+
 ## RedisSimpleObjects
 
 Stores strings, numbers and booleans as plain text, without JSON, with an optional expiry
@@ -215,6 +243,34 @@ console.log(results);
 //   { key: 'missing', value: undefined, ttl: undefined }
 // ]
 ```
+
+### `DeleteSimpleObject(key)`
+
+Deletes a value. Returns `true` if it was deleted, or `false` if the key does not exist.
+
+```js
+console.log(await store.DeleteSimpleObject('token')); // true
+console.log(await store.DeleteSimpleObject('token')); // false, already deleted
+```
+
+Throws a `TypeError` if `key` is `undefined` or `null`.
+
+### `DeleteSimpleObjects(keys)`
+
+Deletes several values in one transaction. Returns one result per key, in the same order,
+including keys that do not exist.
+
+```js
+const results = await store.DeleteSimpleObjects(['open', 'missing']);
+console.log(results);
+// [
+//   { key: 'open', deleted: true },
+//   { key: 'missing', deleted: false }
+// ]
+```
+
+Throws a `TypeError` if `keys` is not an array or any key is `undefined` or `null`. In that
+case, nothing is deleted. An empty array returns an empty array.
 
 ## RedisListQueue
 
