@@ -1,6 +1,6 @@
 {
   "name": "@sheep-kit/redis",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Redis helper classes for Node.js",
   "license": "MIT",
   "keywords": ["redis", "cache", "sheep-kit"],
