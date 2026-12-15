@@ -2,6 +2,8 @@
 
 Home of the `@sheep-kit` npm packages.
 
+> **Why "sheep-kit"?** My name is Huseyin Koyun, and *koyun* is Turkish for "sheep".
+
 | Package | Folder |
 |---|---|
 | `@sheep-kit/redis` | `packages/redis` |

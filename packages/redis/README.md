@@ -2,6 +2,8 @@
 
 Redis helper classes for Node.js.
 
+> **Why "sheep-kit"?** My name is Huseyin Koyun, and *koyun* is Turkish for "sheep".
+
 ```bash
 npm install @sheep-kit/redis
 ```
@@ -14,6 +16,7 @@ Requires Node.js 20 or later and a Redis server.
 | [`RedisSimpleObjects`](#redissimpleobjects) | Store and read strings, numbers and booleans as plain text |
 | [`RedisHashSet`](#redishashset) | Store objects as JSON under named fields of one Redis hash |
 | [`RedisNameIndexHashSet`](#redisnameindexhashset) | Give each name a lasting number: 1, 2, 3, ... (append only) |
+| [`RedisGeo`](#redisgeo) | Store locations and find the ones near a point |
 | [`RedisListQueue`](#redislistqueue) | Queue objects that wait until they are processed, each by one consumer |
 | [`RedisPubSub`](#redispubsub) | Send objects to every subscriber connected right now |
 
@@ -48,6 +51,8 @@ All options are passed to the constructor in one object.
 | --- | --- | --- |
 | `url` | All, optional | Redis address, starting with `redis://` or `rediss://` (TLS). If it is missing or invalid, the `REDIS_URL` environment variable is used, then `redis://localhost:6379` |
 | `key_prefix` | All, optional | Added to the start of every key, queue name and topic, so apps can share a Redis server. A `:` is added if missing: with `shop`, the key `user:1` is stored as `shop:user:1` |
+| `hashset_key` | `RedisHashSet` and `RedisNameIndexHashSet`, required | Name of the hash |
+| `geo_key` | `RedisGeo`, required | Name of the geo set |
 | `queue_name` | `RedisListQueue`, required | Name of the queue |
 | `topic` | `RedisPubSub`, required | Name of the topic |
 
@@ -433,6 +438,73 @@ Static. Returns `name` trimmed and uppercased, the form in which names are store
 ```js
 console.log(RedisNameIndexHashSet.NormalizeName(' merino ')); // 'MERINO'
 ```
+
+## RedisGeo
+
+A Redis geo set: members with an `id` and a location (`lat`, `lon`). Use it to find the
+members near a point, e.g. the shops or drivers closest to a user.
+
+```js
+const { RedisGeo } = require('@sheep-kit/redis');
+
+const flock = new RedisGeo({ geo_key: 'sheep', key_prefix: 'farm' }); // Redis key "farm:sheep"
+```
+
+Each instance serves one geo set. Instances with the same `geo_key` and `key_prefix` share
+the same set. `geo_key` is required.
+
+Locations are stored as geohashes, so they are read back with a small rounding error (well
+under a meter). `lat` must be between `-85.05112878` and `85.05112878`, the range Redis
+supports, and `lon` between `-180` and `180`; otherwise a `RangeError` is thrown.
+
+### `UpSert(point)`
+
+Adds the member, or moves it if its `id` already exists. `point` is `{ id, lat, lon }`; the
+`id` is stored as a string. Returns `true` if the member was added, or `false` if it was
+moved.
+
+```js
+console.log(await flock.UpSert({ id: 'dolly', lat: 39.92, lon: 32.85 })); // true
+console.log(await flock.UpSert({ id: 'dolly', lat: 39.93, lon: 32.85 })); // false, moved
+await flock.UpSert({ id: 'shaun', lat: 40.02, lon: 32.85 });
+```
+
+Throws a `TypeError` if `point` is not an object or `id` is `undefined` or `null`.
+
+### `Find(id)`
+
+Returns the stored location of the member, or `null` if it does not exist.
+
+```js
+console.log(await flock.Find('dolly'));   // { id: 'dolly', lat: 39.93000105131286, lon: 32.84999817609787 }
+console.log(await flock.Find('missing')); // null
+```
+
+Throws a `TypeError` if `id` is `undefined` or `null`.
+
+### `Search(lat, lon, radius, count, unit)`
+
+Returns the members within `radius` of the point, nearest first, each with its location and
+its `distance` from the point.
+
+- `count` is optional: return only the closest `count` members.
+- `unit` is optional: the unit of `radius` and of the returned distances. One of `'m'`
+  (meters, the default), `'km'`, `'mi'` (miles) or `'ft'` (feet).
+
+```js
+console.log(await flock.Search(39.92, 32.85, 20, undefined, 'km'));
+// [
+//   { id: 'dolly', distance: 1.1124, lat: 39.93000105131286, lon: 32.84999817609787 },
+//   { id: 'shaun', distance: 11.1225, lat: 40.01999886079634, lon: 32.84999817609787 }
+// ]
+
+console.log(await flock.Search(39.92, 32.85, 2000, 1)); // the closest within 2000 meters
+// [ { id: 'dolly', distance: 1112.3799, lat: 39.93000105131286, lon: 32.84999817609787 } ]
+```
+
+Returns an empty array when nothing is in range or the geo set does not exist. Throws a
+`RangeError` if `radius` is not a number greater than 0, `count` is not a whole number
+greater than 0, or `unit` is not one of the above.
 
 ## RedisListQueue
 
