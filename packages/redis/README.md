@@ -12,6 +12,8 @@ Requires Node.js 20 or later and a Redis server.
 | --- | --- |
 | [`RedisJsonObjects`](#redisjsonobjects) | Store and read objects as JSON, e.g. a cache or sessions |
 | [`RedisSimpleObjects`](#redissimpleobjects) | Store and read strings, numbers and booleans as plain text |
+| [`RedisHashSet`](#redishashset) | Store objects as JSON under named fields of one Redis hash |
+| [`NameIndexHashSet`](#nameindexhashset) | Give each name a lasting number: 1, 2, 3, ... (append only) |
 | [`RedisListQueue`](#redislistqueue) | Queue objects that wait until they are processed, each by one consumer |
 | [`RedisPubSub`](#redispubsub) | Send objects to every subscriber connected right now |
 
@@ -271,6 +273,166 @@ console.log(results);
 
 Throws a `TypeError` if `keys` is not an array or any key is `undefined` or `null`. In that
 case, nothing is deleted. An empty array returns an empty array.
+
+## RedisHashSet
+
+One Redis hash whose fields (`hskey`) are strings and whose values (`hsvalue`) are objects
+stored as JSON.
+
+```js
+const { RedisHashSet } = require('@sheep-kit/redis');
+
+const users = new RedisHashSet({ hashset_key: 'users', key_prefix: 'shop' }); // Redis key "shop:users"
+```
+
+Each instance serves one hash. Instances with the same `hashset_key` and `key_prefix` share
+the same hash. `hashset_key` is required.
+
+### `SetItems(items)`
+
+Takes a `Map` of `hskey` -> `hsvalue` and stores every `hsvalue` as JSON in one `HSET`,
+adding the item or replacing its current value. Returns the number of `hskey`s that were
+added, not replaced.
+
+```js
+console.log(await users.SetItems(new Map([['1', { name: 'Dolly' }], ['2', { name: 'Shaun' }]]))); // 2
+```
+
+`undefined`, `null` or an empty `Map` writes nothing and returns `0`. Throws a `TypeError` if
+`items` is not a `Map`, an `hskey` is `undefined` or `null`, or an `hsvalue` cannot be stored
+as JSON. In that case, nothing is written.
+
+### `GetItems(hskeys)`
+
+Returns a `Map` of `hskey` -> `hsvalue` for the given `hskeys`, in the same order. An `hskey`
+that does not exist maps to `undefined`.
+
+```js
+const items = await users.GetItems(['1', '3']);
+console.log(items); // Map { '1' => { name: 'Dolly' }, '3' => undefined }
+```
+
+`undefined`, `null` or an empty array returns an empty `Map`. Throws a `TypeError` if
+`hskeys` is not an array or any `hskey` is `undefined` or `null`.
+
+### `GetAllItems()`
+
+Returns every item of the hash as a `Map` of `hskey` -> `hsvalue`, or an empty `Map` when the
+hash does not exist.
+
+```js
+console.log(await users.GetAllItems()); // Map { '1' => { name: 'Dolly' }, '2' => { name: 'Shaun' } }
+```
+
+### `Length()`
+
+Returns the number of items in the hash, or `0` when the hash does not exist.
+
+```js
+console.log(await users.Length()); // 2
+```
+
+### `DeleteItems(hskeys)`
+
+Deletes the items with the given `hskeys` in one `HDEL`. Returns the number of items that
+existed and were deleted; an `hskey` that does not exist is ignored. When the last item is
+deleted, Redis removes the hash.
+
+```js
+console.log(await users.DeleteItems(['1', '3'])); // 1
+```
+
+`undefined`, `null` or an empty array deletes nothing and returns `0`. Throws a `TypeError` if
+`hskeys` is not an array or any `hskey` is `undefined` or `null`. In that case, nothing is
+deleted.
+
+### `DeleteAll()`
+
+Deletes the whole hash with every item in it. Returns the number of items that were deleted,
+or `0` when the hash does not exist.
+
+```js
+console.log(await users.DeleteAll()); // 1
+```
+
+## NameIndexHashSet
+
+An append-only Redis hash that gives each name a number (id). Names are trimmed and
+uppercased, so `" dolly "` and `"DOLLY"` are the same name. The first name gets id `1`, the
+next `2`, and so on. A name keeps its id forever: items cannot be deleted one by one, only all
+together with `DeleteAll()`.
+
+```js
+const { NameIndexHashSet } = require('@sheep-kit/redis');
+
+const breeds = new NameIndexHashSet({ hashset_key: 'breeds', key_prefix: 'farm' }); // Redis key "farm:breeds"
+```
+
+Each instance serves one hash. Instances with the same `hashset_key` and `key_prefix` share
+the same hash. `hashset_key` is required.
+
+### `AddItems(names)`
+
+Adds the names that are not in the hash yet, giving each the next id in the order given.
+Names already in the hash keep their id. Returns a `Map` of normalized name -> id for every
+given name, new or existing. Runs as one atomic script, so two clients adding at the same
+time never get the same id.
+
+```js
+console.log(await breeds.AddItems(['merino', ' Suffolk '])); // Map { 'MERINO' => 1, 'SUFFOLK' => 2 }
+console.log(await breeds.AddItems(['dorper', 'MERINO']));    // Map { 'DORPER' => 3, 'MERINO' => 1 }
+```
+
+`undefined`, `null` or an empty array adds nothing and returns an empty `Map`. Throws a
+`TypeError` if `names` is not an array or any name is not a string or is blank. In that case,
+nothing is added.
+
+### `NameToId(name)` and `GetItem(name)`
+
+Trims and uppercases `name` and returns its id, or `undefined` if it was never added. The two
+methods do the same thing.
+
+```js
+console.log(await breeds.NameToId(' merino ')); // 1
+console.log(await breeds.GetItem('texel'));     // undefined
+```
+
+A blank name returns `undefined`. Throws a `TypeError` if `name` is not a string.
+
+### `GetAllItems()`
+
+Returns every item as a `Map` of name -> id, ordered by id, or an empty `Map` when the hash
+does not exist.
+
+```js
+console.log(await breeds.GetAllItems()); // Map { 'MERINO' => 1, 'SUFFOLK' => 2, 'DORPER' => 3 }
+```
+
+### `Length()`
+
+Returns the number of names, which is also the highest id, or `0` when the hash does not
+exist.
+
+```js
+console.log(await breeds.Length()); // 3
+```
+
+### `DeleteAll()`
+
+Deletes the whole hash with every name in it. Returns the number of names that were deleted,
+or `0` when the hash does not exist. The next name added gets id `1` again.
+
+```js
+console.log(await breeds.DeleteAll()); // 3
+```
+
+### `NameIndexHashSet.NormalizeName(name)`
+
+Static. Returns `name` trimmed and uppercased, the form in which names are stored.
+
+```js
+console.log(NameIndexHashSet.NormalizeName(' merino ')); // 'MERINO'
+```
 
 ## RedisListQueue
 
