@@ -1,32 +1,32 @@
 const { test, describe, before, after, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
-const { NameIndexHashSet } = require('@sheep-kit/redis');
+const { RedisNameIndexHashSet } = require('@sheep-kit/redis');
 
 const redisUrl = process.env.REDIS_URL;
 
 /** Creates a name index whose client never contacts Redis. */
 function create(t) {
   t.mock.method(console, 'log', () => {});
-  const index = new NameIndexHashSet({ key_prefix: 'shop', hashset_key: 'names' });
+  const index = new RedisNameIndexHashSet({ key_prefix: 'shop', hashset_key: 'names' });
   const connect = t.mock.method(index.client, 'connect', async () => {});
   return { index, connect };
 }
 
 test('requires a hashset_key', (t) => {
   t.mock.method(console, 'log', () => {});
-  assert.throws(() => new NameIndexHashSet(), /hashset_key/);
+  assert.throws(() => new RedisNameIndexHashSet(), /hashset_key/);
   for (const hashset_key of [undefined, null, '', '  ', 1]) {
-    assert.throws(() => new NameIndexHashSet({ hashset_key }), TypeError);
+    assert.throws(() => new RedisNameIndexHashSet({ hashset_key }), TypeError);
   }
-  assert.equal(new NameIndexHashSet({ hashset_key: ' names ' }).hashset_key, 'names');
+  assert.equal(new RedisNameIndexHashSet({ hashset_key: ' names ' }).hashset_key, 'names');
 });
 
 test('NormalizeName trims and uppercases', () => {
-  assert.equal(NameIndexHashSet.NormalizeName('  dolly Sheep '), 'DOLLY SHEEP');
-  assert.equal(NameIndexHashSet.NormalizeName('   '), '');
+  assert.equal(RedisNameIndexHashSet.NormalizeName('  dolly Sheep '), 'DOLLY SHEEP');
+  assert.equal(RedisNameIndexHashSet.NormalizeName('   '), '');
   for (const name of [undefined, null, 1, {}]) {
-    assert.throws(() => NameIndexHashSet.NormalizeName(name), TypeError);
+    assert.throws(() => RedisNameIndexHashSet.NormalizeName(name), TypeError);
   }
 });
 
@@ -106,7 +106,7 @@ test('DeleteAll counts and deletes the prefixed hash in one transaction', async 
 
 test('has no methods to delete or change single items', () => {
   for (const method of ['DeleteItems', 'DeleteItem', 'SetItems', 'SetItem']) {
-    assert.equal(typeof NameIndexHashSet.prototype[method], 'undefined');
+    assert.equal(typeof RedisNameIndexHashSet.prototype[method], 'undefined');
   }
 });
 
@@ -116,7 +116,7 @@ describe('with a real Redis', { skip: !redisUrl && 'set REDIS_URL to run these' 
   let index;
 
   before(async () => {
-    index = await new NameIndexHashSet({ url: redisUrl, key_prefix: prefix, hashset_key: 'names' }).connect();
+    index = await new RedisNameIndexHashSet({ url: redisUrl, key_prefix: prefix, hashset_key: 'names' }).connect();
   });
   afterEach(async () => {
     await index.client.del(`${prefix}:names`);

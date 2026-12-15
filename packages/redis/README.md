@@ -13,7 +13,7 @@ Requires Node.js 20 or later and a Redis server.
 | [`RedisJsonObjects`](#redisjsonobjects) | Store and read objects as JSON, e.g. a cache or sessions |
 | [`RedisSimpleObjects`](#redissimpleobjects) | Store and read strings, numbers and booleans as plain text |
 | [`RedisHashSet`](#redishashset) | Store objects as JSON under named fields of one Redis hash |
-| [`NameIndexHashSet`](#nameindexhashset) | Give each name a lasting number: 1, 2, 3, ... (append only) |
+| [`RedisNameIndexHashSet`](#redisnameindexhashset) | Give each name a lasting number: 1, 2, 3, ... (append only) |
 | [`RedisListQueue`](#redislistqueue) | Queue objects that wait until they are processed, each by one consumer |
 | [`RedisPubSub`](#redispubsub) | Send objects to every subscriber connected right now |
 
@@ -355,7 +355,7 @@ or `0` when the hash does not exist.
 console.log(await users.DeleteAll()); // 1
 ```
 
-## NameIndexHashSet
+## RedisNameIndexHashSet
 
 An append-only Redis hash that gives each name a number (id). Names are trimmed and
 uppercased, so `" dolly "` and `"DOLLY"` are the same name. The first name gets id `1`, the
@@ -363,9 +363,9 @@ next `2`, and so on. A name keeps its id forever: items cannot be deleted one by
 together with `DeleteAll()`.
 
 ```js
-const { NameIndexHashSet } = require('@sheep-kit/redis');
+const { RedisNameIndexHashSet } = require('@sheep-kit/redis');
 
-const breeds = new NameIndexHashSet({ hashset_key: 'breeds', key_prefix: 'farm' }); // Redis key "farm:breeds"
+const breeds = new RedisNameIndexHashSet({ hashset_key: 'breeds', key_prefix: 'farm' }); // Redis key "farm:breeds"
 ```
 
 Each instance serves one hash. Instances with the same `hashset_key` and `key_prefix` share
@@ -426,12 +426,12 @@ or `0` when the hash does not exist. The next name added gets id `1` again.
 console.log(await breeds.DeleteAll()); // 3
 ```
 
-### `NameIndexHashSet.NormalizeName(name)`
+### `RedisNameIndexHashSet.NormalizeName(name)`
 
 Static. Returns `name` trimmed and uppercased, the form in which names are stored.
 
 ```js
-console.log(NameIndexHashSet.NormalizeName(' merino ')); // 'MERINO'
+console.log(RedisNameIndexHashSet.NormalizeName(' merino ')); // 'MERINO'
 ```
 
 ## RedisListQueue

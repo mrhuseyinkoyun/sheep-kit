@@ -19,7 +19,7 @@ for i, name in ipairs(ARGV) do
   end
 end
 return ids
-`;
+`
 
 /**
  * An append-only Redis hash that gives each name a number (id). Names are trimmed and
@@ -29,7 +29,7 @@ return ids
  * The first command connects to Redis; call close() when finished, or the open
  * connection keeps Node.js running.
  */
-class NameIndexHashSet extends RedisBase {
+class RedisNameIndexHashSet extends RedisBase {
   /** The Redis key of the hash: key_prefix followed by hashset_key. */
   #key;
 
@@ -81,7 +81,7 @@ class NameIndexHashSet extends RedisBase {
    * @returns {Promise<number | undefined>}
    */
   async GetItem(name) {
-    const normalized = NameIndexHashSet.NormalizeName(name);
+    const normalized = RedisNameIndexHashSet.NormalizeName(name);
     if (normalized === '') return undefined;
     await this.connect();
     const id = await this.client.hGet(this.#key, normalized);
@@ -114,7 +114,7 @@ class NameIndexHashSet extends RedisBase {
     // A string would otherwise be read as a list of one-letter names
     if (!Array.isArray(names)) throw new TypeError('names must be an array');
     const normalized = names.map((name) => {
-      const value = NameIndexHashSet.NormalizeName(name);
+      const value = RedisNameIndexHashSet.NormalizeName(name);
       if (value === '') throw new TypeError('name must not be blank');
       return value;
     });
@@ -149,4 +149,4 @@ class NameIndexHashSet extends RedisBase {
   }
 }
 
-module.exports = { NameIndexHashSet };
+module.exports = { RedisNameIndexHashSet };
