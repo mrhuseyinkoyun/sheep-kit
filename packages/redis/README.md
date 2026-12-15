@@ -646,6 +646,125 @@ Removes all subscriptions, then disconnects. To receive messages again later, ca
 await pubSub.close();
 ```
 
+## Running Redis with Docker
+
+### Installing Docker
+
+If you don't have Docker yet, install Docker Desktop. It includes the `docker compose`
+command used below.
+
+- **macOS**: download Docker Desktop from <https://docs.docker.com/desktop/setup/install/mac-install/>.
+  Pick the build for your Mac's chip (Apple silicon or Intel), open the `.dmg` file and drag
+  Docker to Applications. With Homebrew you can instead run
+  `brew install --cask docker-desktop`.
+- **Windows**: download Docker Desktop from <https://docs.docker.com/desktop/setup/install/windows-install/>
+  and run the installer. Keep the WSL 2 option selected; the installer turns WSL 2 on if it is
+  not on yet, which may ask you to restart. With winget you can instead run
+  `winget install -e --id Docker.DockerDesktop`.
+
+Start Docker Desktop and wait until it says Docker is running. Then check the install in a
+terminal:
+
+```sh
+docker --version
+docker compose version
+```
+
+Docker Desktop is free for personal use, education and small businesses. Larger companies
+need a paid subscription; see <https://www.docker.com/pricing/>.
+
+### Starting Redis
+
+To run Redis on your own computer, save this file as `compose.yaml`. It starts two containers:
+
+- `redis`: Redis 8 on port 6379. It saves data to disk, so data is kept when the container
+  restarts.
+- `redisinsight`: Redis Insight, a web interface for browsing and editing the data. It
+  connects to the `redis` container by itself.
+
+Both ports are open only on `127.0.0.1`, so other computers cannot reach them.
+
+```yaml
+services:
+  redis:
+    image: redis:8.4.5-alpine
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
+      - --save
+      - "3600 1 300 100 60 10000"
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  redisinsight:
+    image: redis/redisinsight:latest
+    environment:
+      # Adds the Redis connection automatically
+      RI_REDIS_HOST: redis
+      RI_REDIS_PORT: "6379"
+      RI_REDIS_ALIAS: local-redis
+    ports:
+      - "127.0.0.1:5540:5540"
+    volumes:
+      - redisinsight-data:/data
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  redis-data:
+    name: redis84-data
+  redisinsight-data:
+    name: redisinsight-data
+```
+
+Run these commands in the folder that contains `compose.yaml`.
+
+Start the containers in the background:
+
+```sh
+docker compose up -d
+```
+
+Check that they are running:
+
+```sh
+docker compose ps
+```
+
+Stop and remove the containers. The data stays in the volumes:
+
+```sh
+docker compose down
+```
+
+Stop the containers without removing them, and start them again later:
+
+```sh
+docker compose stop
+docker compose start
+```
+
+To also delete all data, add `-v`: `docker compose down -v`.
+
+When Redis is running, the classes in this package connect to it with the default address
+`redis://localhost:6379`, so no `url` option is needed.
+
+To see the data in a browser, open Redis Insight at <http://localhost:5540>. The connection
+`local-redis` is already added.
+
 ## License
 
 [MIT](LICENSE)
