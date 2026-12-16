@@ -16,6 +16,7 @@ Requires Node.js 20 or later and a Redis server.
 | [`RedisSimpleObjects`](#redissimpleobjects) | Store and read strings, numbers and booleans as plain text |
 | [`RedisHashSet`](#redishashset) | Store objects as JSON under named fields of one Redis hash |
 | [`RedisNameIndexHashSet`](#redisnameindexhashset) | Give each name a lasting number: 1, 2, 3, ... (append only) |
+| [`RedisJsonNameIndexMap`](#redisjsonnameindexmap) | Keep several name -> number maps in one JSON object, read once and looked up in memory |
 | [`RedisGeo`](#redisgeo) | Store locations and find the ones near a point |
 | [`RedisListQueue`](#redislistqueue) | Queue objects that wait until they are processed, each by one consumer |
 | [`RedisPubSub`](#redispubsub) | Send objects to every subscriber connected right now |
@@ -52,6 +53,9 @@ All options are passed to the constructor in one object.
 | `url` | All, optional | Redis address, starting with `redis://` or `rediss://` (TLS). If it is missing or invalid, the `REDIS_URL` environment variable is used, then `redis://localhost:6379` |
 | `key_prefix` | All, optional | Added to the start of every key, queue name and topic, so apps can share a Redis server. A `:` is added if missing: with `shop`, the key `user:1` is stored as `shop:user:1` |
 | `hashset_key` | `RedisHashSet` and `RedisNameIndexHashSet`, required | Name of the hash |
+| `redis_key` | `RedisJsonNameIndexMap`, required | Key of the JSON object |
+| `maps` | `RedisJsonNameIndexMap`, required | Names of the maps in the object, e.g. `['nodes', 'kpis']` |
+| `read_only` | `RedisJsonNameIndexMap`, optional | `true` (default) blocks adding names and saving; pass `false` to allow them |
 | `geo_key` | `RedisGeo`, required | Name of the geo set |
 | `queue_name` | `RedisListQueue`, required | Name of the queue |
 | `topic` | `RedisPubSub`, required | Name of the topic |
@@ -437,6 +441,112 @@ Static. Returns `name` trimmed and uppercased, the form in which names are store
 
 ```js
 console.log(RedisNameIndexHashSet.NormalizeName(' merino ')); // 'MERINO'
+```
+
+## RedisJsonNameIndexMap
+
+One JSON object in Redis that holds one or more named maps, each giving names a number
+(index) starting from `0`:
+
+```json
+{ "nodes": { "NODE-01": 0, "NODE-02": 1 }, "kpis": { "QUERY_BY_CLUSTER": 0 } }
+```
+
+The constructor reads the object once; after that, every lookup is in memory and does not
+contact Redis. Names you add stay in memory until you call `SaveToRedis()`. Use it for small
+lookup tables that many processes read and few change, e.g. to turn names into compact
+numbers.
+
+```js
+const { RedisJsonNameIndexMap } = require('@sheep-kit/redis');
+
+const lookup = new RedisJsonNameIndexMap({
+  redis_key: 'lookup',      // Redis key "monitor:lookup"
+  key_prefix: 'monitor',
+  maps: ['nodes', 'kpis'],
+  read_only: false,         // needed to add names and save
+});
+await lookup.ready;
+```
+
+`redis_key` and `maps` are required. If the key does not exist, or a map is missing from
+it, that map starts empty. Await `ready` before calling any other method; it rejects if
+the read fails, and the methods below throw an `Error` if called before it resolves. Each
+method also throws a `TypeError` if `map_name` is not one of `maps`.
+
+An instance is read only unless created with `read_only: false`. Then `AddNameToMap()` throws
+and `SaveToRedis()` rejects, and the maps are frozen so they cannot be changed directly
+either. `lookup.read_only` tells which kind an instance is; it cannot be changed later.
+
+This class has `close()` but not `connect()` or `client`.
+
+### `AddNameToMap(map_name, name)`
+
+Adds `name` to the map with the next index and returns that index. A name already in the map
+keeps its index, which is returned. Names are trimmed, but their casing is kept, so `"Node"`
+and `"NODE"` are different names. The next index is one more than the highest in the map,
+which is the map's length when the indexes have no gaps.
+
+```js
+console.log(lookup.AddNameToMap('nodes', ' NODE-03 ')); // 2
+console.log(lookup.AddNameToMap('nodes', 'NODE-01'));   // 0, already there
+```
+
+Throws a `TypeError` if `name` is not a string or is blank.
+
+### `SaveToRedis()`
+
+Writes the whole object back under the same key, but only if names were added since the last
+save; otherwise it does not contact Redis. Returns the number of names added since the last
+save, or `0` if nothing was written. An existing ttl on the key is kept. Saves never overlap,
+and names added while a save is running are written by the next one.
+
+```js
+console.log(await lookup.SaveToRedis()); // 1
+console.log(await lookup.SaveToRedis()); // 0, nothing new
+```
+
+The save replaces the object in Redis, so changes another process made to the same key since
+this instance read it are lost. Let only one instance add names to a key.
+
+### `GetIndexOfName(map_name, name)`
+
+Returns the index of `name`, or `undefined` if the map does not have it. `name` is matched
+exactly: it is not trimmed and its casing matters.
+
+```js
+console.log(lookup.GetIndexOfName('nodes', 'NODE-02')); // 1
+console.log(lookup.GetIndexOfName('nodes', 'node-02')); // undefined
+```
+
+Throws a `TypeError` if `name` is not a string.
+
+### `GetNameOfIndex(map_name, index)`
+
+Returns the name that has `index`, or `undefined` if no name has it.
+
+```js
+console.log(lookup.GetNameOfIndex('nodes', 1)); // 'NODE-02'
+```
+
+Throws a `TypeError` if `index` is not an integer, `0` or higher.
+
+### `GetMap(map_name)`
+
+Returns every name -> index pair of the map as a plain object. It is a copy, so changing it
+does not change the map.
+
+```js
+console.log(lookup.GetMap('nodes')); // { 'NODE-01': 0, 'NODE-02': 1, 'NODE-03': 2 }
+```
+
+### `GetStats()`
+
+Returns the number of names in each map, in the order of `maps`. Names added but not saved
+yet are counted.
+
+```js
+console.log(lookup.GetStats()); // { nodes: 3, kpis: 1 }
 ```
 
 ## RedisGeo
