@@ -1,7 +1,7 @@
 {
   "name": "@sheep-kit/redis",
-  "version": "1.0.6",
-  "description": "Redis helper classes and data structures for Node.js",
+  "version": "1.0.7",
+  "description": "Redis helper classes and data structures with types for Node.js",
   "license": "MIT",
   "keywords": ["redis", "docker", "container", "geo", "cache", "map", "json", "pubsub", "fifo", "queue", "notification", "hashset","sheep-kit"],
   "author": "huseyinkoyun",
@@ -16,7 +16,13 @@
   },
   "type": "commonjs",
   "main": "./src/index.js",
-  "exports": "./src/index.js",
+  "types": "./src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "default": "./src/index.js"
+    }
+  },
   "files": ["src"],
   "engines": {
     "node": ">=20"
